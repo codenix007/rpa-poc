@@ -1,5 +1,3 @@
-// ======================== TYPES ========================
-
 export interface ProjectDTO {
   id?: number;
   projectName: string;
@@ -42,7 +40,6 @@ export interface AllocationDTO {
   notes?: string;
   isActive?: boolean;
   monthlyFractions: number[];
-  // Read-only populated from backend
   resourceName?: string;
   resourceRole?: string;
   projectName?: string;
@@ -64,16 +61,19 @@ export interface CapacityDTO {
   monthlyTotals: number[];
 }
 
-export interface ApiError {
-  timestamp: string;
-  status: number;
-  error: string;
-  message: string;
+export interface ProjectFunding {
+  projectId: number;
+  projectName: string;
+  sltName: string;
+  department: string;
+  totalBudget: number;
+  allocatedCost: number;
+  remainingBalance: number;
+  utilizationPercent: number;
+  allocations: AllocationDTO[];
 }
 
 export const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'] as const;
-
-export const PROJECT_STATUSES = ['ACTIVE', 'PLANNING', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'] as const;
-
-export const WORKING_DAYS_PER_MONTH = 22;
-export const HOURS_PER_DAY = 8;
+export const PROJECT_STATUSES = ['ACTIVE','PLANNING','ON_HOLD','COMPLETED','ARCHIVED'] as const;
+export const WORKING_DAYS = 22;
+export const HOURS_DAY = 8;
