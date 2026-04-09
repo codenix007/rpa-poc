@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  oracle-db:
+    image: container-registry.oracle.com/database/free:latest
+    container_name: resourcealloc-oracle-prod
+    ports:
+      - "1521:1521"
+    environment:
+      - ORACLE_PWD=${ORACLE_PWD:-oracle123}
+      - ORACLE_CHARACTERSET=AL32UTF8
+    volumes:
+      - oracle-data-prod:/opt/oracle/oradata
+      - ./db/init:/opt/oracle/scripts/startup
+    healthcheck:
+      test: ["CMD", "sqlplus", "-L", "sys/${ORACLE_PWD:-oracle123}@//localhost:1521/FREEPDB1 as sysdba", "@/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    restart: unless-stopped
+    networks:
+      - prod-network
+
+  resourcealloc-api:
+    build:
+      context: ./packages/resourcealloc-api
+      dockerfile: Dockerfile
+    container_name: resourcealloc-api-prod
+    ports:
+      - "8080:8080"
+    environment:
+      - DB_HOST=oracle-db
+      - DB_PORT=1521
+      - DB_SERVICE=FREEPDB1
+      - DB_USER=${DB_USER:-RESOURCE_ALLOC}
+      - DB_PASSWORD=${DB_PASSWORD:-alloc123}
+      - SPRING_PROFILES_ACTIVE=prod
+    depends_on:
+      oracle-db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - prod-network
+
+  resourcealloc-web:
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: resourcealloc-web-prod
+    ports:
+      - "80:80"
+    depends_on:
+      - resourcealloc-api
+    restart: unless-stopped
+    networks:
+      - prod-network
+
+volumes:
+  oracle-data-prod:
+
+networks:
+  prod-network:
+    driver: bridge
