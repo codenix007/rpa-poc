@@ -1,129 +1,88 @@
 # ResourceAlloc API
 
-Spring Boot REST API for Resource Allocation Management System with Oracle Database.
+Spring Boot REST API for Resource Allocation Management with Oracle Database.
 
 ## Tech Stack
 
-- **Framework**: Spring Boot 3.2.2
-- **Language**: Java 17
-- **Database**: Oracle Database (Free Edition)
-- **ORM**: Spring Data JPA with Hibernate
-- **Build Tool**: Maven
-- **Libraries**: Lombok, Validation, SpringDoc OpenAPI
+- Spring Boot 3.2.2 / Java 17
+- Spring Data JPA + Hibernate
+- Oracle Database (Free Edition)
+- Maven / Lombok / SpringDoc OpenAPI
 
 ## Architecture
 
 ```
-Controller Layer (REST API)
-    ↓
-Service Layer (Business Logic + Validation)
-    ↓
-Repository Layer (Data Access - JPA)
-    ↓
-Oracle Database
+Controller → Service (business logic + validation) → Repository (JPA) → Oracle
 ```
 
-## API Endpoints
+## Endpoints
 
 Base URL: `http://localhost:8080/api`
 
 ### Projects
-- `GET    /projects`          — List all projects
-- `GET    /projects/{id}`     — Get project by ID
-- `POST   /projects`          — Create new project
-- `PUT    /projects/{id}`     — Update project
-- `DELETE /projects/{id}`     — Delete project
+- `GET /projects` — List all
+- `GET /projects/{id}` — Get by ID
+- `POST /projects` — Create (validates unique project code)
+- `PUT /projects/{id}` — Update
+- `DELETE /projects/{id}` — Delete
 
 ### Resources
-- `GET    /resources`         — List all active resources
-- `GET    /resources/{id}`    — Get resource by ID
-- `POST   /resources`         — Create new resource
-- `PUT    /resources/{id}`    — Update resource
-- `DELETE /resources/{id}`    — Soft-delete resource
+- `GET /resources` — List active
+- `GET /resources/{id}` — Get by ID
+- `POST /resources` — Create (validates unique email)
+- `PUT /resources/{id}` — Update
+- `DELETE /resources/{id}` — Soft-delete (sets isActive=false)
 
 ### Hourly Rates
-- `GET    /hourly-rates`      — List all active rates
-- `POST   /hourly-rates`      — Create new rate
-- `DELETE /hourly-rates/{id}` — Soft-delete rate
+- `GET /hourly-rates` — List active
+- `POST /hourly-rates` — Create (validates unique rate value)
+- `DELETE /hourly-rates/{id}` — Soft-delete
 
 ### Allocations
-- `GET    /allocations`                       — List all (with optional ?resourceId=&projectId= filters)
-- `GET    /allocations/{id}`                  — Get allocation by ID
-- `POST   /allocations`                       — Create allocation (validates capacity ≤ 1.0)
-- `PUT    /allocations/{id}`                  — Update allocation
-- `DELETE /allocations/{id}`                  — Soft-delete allocation
-- `GET    /allocations/capacity/{resourceId}` — Get resource capacity by year (?year=2026)
+- `GET /allocations` — List all (optional filters: `?resourceId=X&projectId=Y`)
+- `GET /allocations/{id}` — Get by ID (includes computed costs)
+- `POST /allocations` — Create with 12 monthly fractions (validates capacity ≤ 1.0)
+- `PUT /allocations/{id}` — Update (re-validates capacity excluding self)
+- `DELETE /allocations/{id}` — Soft-delete
+- `GET /allocations/capacity/{resourceId}?year=2026` — Monthly capacity totals
 
-## Database Configuration
+## Validation
 
-```yaml
-URL: jdbc:oracle:thin:@localhost:1521/FREEPDB1
-Username: RESOURCE_ALLOC
-Password: alloc123
-```
+Allocation creation/update validates:
+1. Resource, Project, HourlyRate exist
+2. Each fraction: 0.0 ≤ value ≤ 1.0
+3. Per resource per month: sum of all fractions across projects ≤ 1.0
+4. Unique constraint: one allocation per resource + project + year
 
-Environment variable overrides: `DB_HOST`, `DB_PORT`, `DB_SERVICE`, `DB_USER`, `DB_PASSWORD`
+## Response Format
 
-## Running Locally
+Success returns the DTO with computed fields (`monthlyCosts[]`, `yearlyCost`, project/resource names).
 
-```bash
-# Prerequisites: Java 17+, Maven 3.6+, Oracle DB on port 1521
-
-mvn clean package
-mvn spring-boot:run
-
-# Swagger UI: http://localhost:8080/swagger-ui.html
-```
-
-## Project Structure
-
-```
-src/main/java/com/resourcealloc/
-├── ResourceAllocApplication.java    # Main application class
-├── config/
-│   └── WebConfig.java               # CORS configuration
-├── controller/
-│   ├── ProjectController.java       # /api/projects endpoints
-│   ├── ResourceController.java      # /api/resources endpoints
-│   ├── HourlyRateController.java    # /api/hourly-rates endpoints
-│   └── AllocationController.java    # /api/allocations endpoints
-├── dto/
-│   ├── ProjectDTO.java
-│   ├── ResourceDTO.java
-│   ├── HourlyRateDTO.java
-│   ├── AllocationDTO.java
-│   └── CapacityDTO.java
-├── entity/
-│   ├── Project.java
-│   ├── Resource.java
-│   ├── HourlyRate.java
-│   ├── Allocation.java
-│   └── AllocationMonth.java
-├── exception/
-│   ├── GlobalExceptionHandler.java
-│   ├── ResourceNotFoundException.java
-│   ├── AllocationExceededException.java
-│   └── DuplicateEntityException.java
-├── repository/
-│   ├── ProjectRepository.java
-│   ├── ResourceRepository.java
-│   ├── HourlyRateRepository.java
-│   └── AllocationRepository.java
-└── service/
-    ├── ProjectService.java
-    ├── ResourceService.java
-    ├── HourlyRateService.java
-    └── AllocationService.java
-```
-
-## Error Handling
-
-All errors return JSON:
+Error returns:
 ```json
 {
-  "timestamp": "2026-01-15T10:30:00",
+  "timestamp": "2026-04-09T10:30:00",
   "status": 400,
   "error": "Bad Request",
-  "message": "Month 3: total allocation would be 1.15 (exceeds 1.0). Current usage: 0.65"
+  "message": "Month 2: total allocation would be 1.9 (exceeds 1.0). Current usage: 1.0"
 }
+```
+
+## Configuration
+
+`src/main/resources/application.yml` — override with environment variables:
+`DB_HOST`, `DB_PORT`, `DB_SERVICE`, `DB_USER`, `DB_PASSWORD`
+
+## Run
+
+```bash
+mvn clean spring-boot:run
+# Swagger: http://localhost:8080/swagger-ui.html
+```
+
+## Build
+
+```bash
+mvn clean package -DskipTests
+java -jar target/resourcealloc-api-0.0.1-SNAPSHOT.jar
 ```

@@ -76,14 +76,14 @@ const FundingPage: React.FC = () => {
                     <span className="font-mono link" onClick={()=>startEdit(f.projectId)}>{f.totalBudget>0?fmt(f.totalBudget):'Set'} ✎</span>
                   )}
                 </td>
-                <td className="text-right font-mono" style={{color:'#f59e0b'}}>{fmt(f.allocatedCost)}</td>
+                <td className="text-right font-mono" style={{color:'var(--warn)'}}>{fmt(f.allocatedCost)}</td>
                 <td className="text-right font-mono fw-600" style={{color:over?'var(--danger)':'var(--success)'}}>
                   {over?`-${fmt(Math.abs(f.remainingBalance))}`:fmt(f.remainingBalance)}
                 </td>
                 <td className="text-right font-mono">{f.totalBudget>0?`${f.utilizationPercent}%`:'—'}</td>
                 <td>
                   <span className="badge" style={{
-                    background:over?'rgba(239,68,68,0.12)':f.utilizationPercent>=80?'rgba(245,158,11,0.12)':'rgba(52,211,153,0.12)',
+                    background:over?'rgba(220,38,38,0.1)':f.utilizationPercent>=80?'rgba(217,119,6,0.1)':'rgba(5,150,105,0.1)',
                     color:over?'#ef4444':f.utilizationPercent>=80?'#f59e0b':'#34d399'
                   }}>{over?'Over Budget':f.utilizationPercent>=80?'At Risk':f.totalBudget>0?'On Track':'No Budget'}</span>
                 </td>
@@ -94,7 +94,7 @@ const FundingPage: React.FC = () => {
           <tfoot><tr style={{borderTop:'2px solid var(--border-light)'}}>
             <td className="fw-600">TOTAL</td><td></td>
             <td className="text-right font-mono fw-600">{fmt(totals.bud)}</td>
-            <td className="text-right font-mono fw-600" style={{color:'#f59e0b'}}>{fmt(totals.alloc)}</td>
+            <td className="text-right font-mono fw-600" style={{color:'var(--warn)'}}>{fmt(totals.alloc)}</td>
             <td className="text-right font-mono fw-600" style={{color:totals.rem>=0?'var(--success)':'var(--danger)'}}>{fmt(totals.rem)}</td>
             <td className="text-right font-mono fw-600">{totals.bud>0?`${Math.round(totals.alloc/totals.bud*100)}%`:'—'}</td>
             <td></td><td></td>

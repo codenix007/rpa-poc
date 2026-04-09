@@ -38,7 +38,7 @@ const DashboardPage: React.FC = () => {
       <div className="stats-row">
         <StatCard label="Allocations" value={allocs.length} color="var(--accent-light)" onClick={()=>nav('/allocations')} />
         <StatCard label="Active Projects" value={projects.filter(p=>p.status==='ACTIVE').length} color="var(--success)" onClick={()=>nav('/projects')} />
-        <StatCard label="Resources" value={resources.length} color="#f59e0b" onClick={()=>nav('/resources')} />
+        <StatCard label="Resources" value={resources.length} color="var(--warn)" onClick={()=>nav('/resources')} />
         <StatCard label="Total Cost" value={fmt(totalCost)} color="var(--accent)" onClick={()=>nav('/funding')} />
       </div>
       <div className="content">

@@ -11,10 +11,10 @@ export const monthlyCost = (frac: number, rate: number) => frac * WORKING_DAYS *
 export const yearlyCost = (fracs: number[], rate: number) => fracs.reduce((s,f)=>s+monthlyCost(f,rate),0);
 
 export const statusClr = (s?:string):string =>
-  ({ACTIVE:'#34d399',PLANNING:'#f59e0b',ON_HOLD:'#f97316',COMPLETED:'#6366f1',ARCHIVED:'#6b7280'}[s||''])||'#8b8fa3';
+  ({ACTIVE:'#059669',PLANNING:'#d97706',ON_HOLD:'#ea580c',COMPLETED:'#4f46e5',ARCHIVED:'#6b7280'}[s||''])||'#8d92a3';
 
-export const capClr = (f:number) => f>1.001?'#ef4444':f>=0.8?'#f59e0b':f>0?'#6366f1':'#2a2d35';
+export const capClr = (f:number) => f>1.001?'#dc2626':f>=0.8?'#d97706':f>0?'#4f46e5':'#d8dce6';
 
-export const budgetClr = (p:number) => p>100?'#ef4444':p>=80?'#f59e0b':p>=50?'#6366f1':'#34d399';
+export const budgetClr = (p:number) => p>100?'#dc2626':p>=80?'#d97706':p>=50?'#4f46e5':'#059669';
 
 export const clamp = (v:number,lo:number,hi:number) => Math.min(hi,Math.max(lo,v));

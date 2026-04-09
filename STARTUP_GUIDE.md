@@ -1,259 +1,235 @@
-# 🔧 Startup Guide — Detailed Setup
+# Startup Guide — Detailed Setup
 
-## Architecture Overview
+## Architecture
 
 ```
-┌─────────────────┐     ┌──────────────────┐     ┌──────────────────┐
-│  React Frontend  │────▶│  Spring Boot API  │────▶│  Oracle Database  │
-│  (Port 5173)     │     │  (Port 8080)      │     │  (Port 1521)      │
-│  Vite + TS       │     │  Java 17 + JPA    │     │  Free Edition     │
-└─────────────────┘     └──────────────────┘     └──────────────────┘
+┌──────────────────────────────────────┐
+│  React Frontend (Port 5173)          │
+│  White theme, top header navigation  │
+│  Vite + TypeScript + React Router    │
+└──────────────┬───────────────────────┘
+               │ Axios REST calls
+┌──────────────▼───────────────────────┐
+│  Spring Boot API (Port 8080)         │
+│  Java 17 + JPA + Hibernate           │
+└──────────────┬───────────────────────┘
+               │ JDBC
+┌──────────────▼───────────────────────┐
+│  Oracle Database (Port 1521)         │
+│  Free Edition in Docker              │
+└──────────────────────────────────────┘
 ```
 
-## 1. Oracle Database Setup
+---
 
-### Option A: Docker (Recommended)
+## 1. Oracle Database
+
+### Start with Docker
 
 ```bash
 docker compose -f docker-compose.db.yml up -d
+# Wait 2-3 minutes, then check:
+docker logs -f resourcealloc-oracle
+# Wait for "DATABASE IS READY TO USE!"
 ```
 
-This pulls Oracle Free Edition and exposes it on port 1521. First startup takes ~2 minutes.
+### Create Schema
 
-### Option B: Existing Oracle Instance
-
-If you have an existing Oracle DB, update connection details in:
-- `packages/resourcealloc-api/src/main/resources/application.yml`
-- Or set environment variables: `DB_HOST`, `DB_PORT`, `DB_SERVICE`, `DB_USER`, `DB_PASSWORD`
-
-### Create the Application Schema
-
-Connect as SYSDBA and create the user:
-
-```sql
+```bash
+# Create user
+echo "
 CREATE USER RESOURCE_ALLOC IDENTIFIED BY alloc123;
 GRANT CONNECT, RESOURCE, CREATE VIEW, CREATE SEQUENCE, CREATE TRIGGER, CREATE PROCEDURE TO RESOURCE_ALLOC;
 ALTER USER RESOURCE_ALLOC QUOTA UNLIMITED ON USERS;
+EXIT;
+" | docker exec -i resourcealloc-oracle sqlplus -S sys/oracle123@//localhost:1521/FREEPDB1 as sysdba
+
+# Run schema + seed
+docker exec -i resourcealloc-oracle sqlplus -S RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1 @/opt/oracle/scripts/startup/01_create_schema.sql
+docker exec -i resourcealloc-oracle sqlplus -S RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1 @/opt/oracle/scripts/startup/02_seed_data.sql
 ```
 
-Then connect as `RESOURCE_ALLOC` and run:
+### Verify
 
 ```bash
-# Schema (tables, views, triggers, procedures)
-@db/init/01_create_schema.sql
-
-# Seed data (sample projects, resources, hourly rates)
-@db/init/02_seed_data.sql
+echo "SELECT COUNT(*) FROM projects;" | docker exec -i resourcealloc-oracle sqlplus -S RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1
+# Should return 4
 ```
 
-### Verify Database
+### Environment Variables
 
-```sql
-SELECT table_name FROM user_tables;
--- Should show: PROJECTS, RESOURCES, HOURLY_RATES, ALLOCATIONS, ALLOCATION_MONTHS
+| Variable | Default | Description |
+|---|---|---|
+| DB_HOST | localhost | Oracle host |
+| DB_PORT | 1521 | Oracle port |
+| DB_SERVICE | FREEPDB1 | Service name |
+| DB_USER | RESOURCE_ALLOC | Schema user |
+| DB_PASSWORD | alloc123 | Password |
 
-SELECT COUNT(*) FROM projects;
--- Should return: 4
-
-SELECT COUNT(*) FROM resources;
--- Should return: 5
-
-SELECT COUNT(*) FROM hourly_rates;
--- Should return: 11
-```
+---
 
 ## 2. Spring Boot API
 
 ### Prerequisites
-- Java 17 (check: `java -version`)
-- Maven 3.6+ (check: `mvn -version`)
+- Java 17+ (`java -version`)
+- Maven 3.6+ (`mvn -version`)
 
-### Build & Run
+### Run
 
 ```bash
 cd packages/resourcealloc-api
-
-# Build
-mvn clean package
-
-# Run
-mvn spring-boot:run
+mvn clean spring-boot:run
 ```
 
-### Verify API
+### Verify
 
 ```bash
-# List projects
 curl http://localhost:8080/api/projects | python3 -m json.tool
-
-# List resources
-curl http://localhost:8080/api/resources | python3 -m json.tool
-
-# List hourly rates
-curl http://localhost:8080/api/hourly-rates | python3 -m json.tool
-
-# Swagger UI
-open http://localhost:8080/swagger-ui.html
+# Swagger: http://localhost:8080/swagger-ui.html
 ```
 
-### Configuration
+### API Project Structure
 
-All config is in `application.yml`. Override with environment variables:
+```
+src/main/java/com/resourcealloc/
+├── ResourceAllocApplication.java
+├── config/WebConfig.java                    CORS config
+├── controller/
+│   ├── ProjectController.java               /api/projects
+│   ├── ResourceController.java              /api/resources
+│   ├── HourlyRateController.java            /api/hourly-rates
+│   └── AllocationController.java            /api/allocations
+├── service/
+│   ├── ProjectService.java                  CRUD + validation
+│   ├── ResourceService.java                 CRUD + soft-delete
+│   ├── HourlyRateService.java               CRUD + soft-delete
+│   └── AllocationService.java               CRUD + capacity validation
+├── repository/
+│   ├── ProjectRepository.java
+│   ├── ResourceRepository.java
+│   ├── HourlyRateRepository.java
+│   └── AllocationRepository.java            Custom JPQL for capacity
+├── entity/
+│   ├── Project.java
+│   ├── Resource.java
+│   ├── HourlyRate.java
+│   ├── Allocation.java                      OneToMany → AllocationMonth
+│   └── AllocationMonth.java                 Per-month fraction (0–1)
+├── dto/
+│   ├── ProjectDTO.java
+│   ├── ResourceDTO.java
+│   ├── HourlyRateDTO.java
+│   ├── AllocationDTO.java                   Includes computed costs
+│   └── CapacityDTO.java
+└── exception/
+    ├── GlobalExceptionHandler.java
+    ├── ResourceNotFoundException.java
+    ├── AllocationExceededException.java
+    └── DuplicateEntityException.java
+```
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| DB_HOST | localhost | Oracle host |
-| DB_PORT | 1521 | Oracle port |
-| DB_SERVICE | FREEPDB1 | Oracle service name |
-| DB_USER | RESOURCE_ALLOC | Schema user |
-| DB_PASSWORD | alloc123 | Schema password |
+---
 
 ## 3. React Frontend
 
 ### Prerequisites
-- Node.js 18+ (check: `node -v`)
-- npm 9+ (check: `npm -v`)
+- Node.js 18+ (`node -v`)
 
-### Install & Run
+### Run
 
 ```bash
 cd packages/resourcealloc-web
-
-# Install dependencies
 npm install
-
-# Start dev server
 npm run dev
+# Open http://localhost:5173
 ```
 
-Open **http://localhost:5173**
+### Frontend Architecture
 
-### Configuration
+Decoupled modular architecture — every component is standalone and reusable.
 
-API URL is configured in `.env`:
+```
+src/
+├── components/              12 independent reusable components
+│   ├── PageHeader/          Header with back button + action slot
+│   ├── StatCard/            Dashboard metric card
+│   ├── DataTable/           Generic typed table (Column<T> interface)
+│   ├── FormField/           Label + input wrapper, ReadonlyField
+│   ├── FormActions/         Submit/Cancel bar
+│   ├── GridLayout/          Grid2, Grid3, Grid4
+│   ├── MonthGrid/           12-month input with capacity validation
+│   ├── CostPreview/         Monthly + yearly cost breakdown
+│   ├── StatusBadge/         Colored status pill
+│   ├── ProgressBar/         Horizontal bar
+│   ├── EmptyState/          Empty state + ErrorBanner
+│   └── Layout/              Top header navigation bar
+│
+├── modules/                 7 feature modules (self-contained pages)
+│   ├── dashboard/           DashboardPage
+│   ├── allocations/list/    AllocationsListPage
+│   ├── allocations/form/    AllocationFormPage (with inline validation)
+│   ├── capacity/            CapacityPage
+│   ├── funding/             FundingPage
+│   ├── projects/list/       ProjectsListPage
+│   ├── projects/form/       ProjectFormPage
+│   ├── projects/detail/     ProjectDetailPage (budget + resources)
+│   ├── resources/list/      ResourcesListPage
+│   ├── resources/form/      ResourceFormPage
+│   └── rates/               RatesPage
+│
+├── api/index.ts             Axios client (projectApi, resourceApi, rateApi, allocApi)
+├── types/index.ts           DTOs, constants, ProjectFunding type
+├── utils/index.ts           fmt, fmtShort, statusClr, capClr, budgetClr
+├── hooks/index.ts           useFetch<T>
+├── routes/index.tsx         14 routes
+├── styles/global.css        White theme CSS
+├── App.tsx                  BrowserRouter → Layout → AppRoutes
+└── main.tsx                 ReactDOM entry
+```
+
+### Key Frontend Behaviors
+
+**Allocation Form Validation:**
+- Selecting a resource fetches all their existing allocations
+- Available capacity shown below each month input
+- Exceeded months get red border + warning banner
+- Submit button disabled until all months pass validation
+- Already-allocated projects disabled in dropdown (new allocations only)
+- Resource change resets project selection and fractions
+
+**Project Detail Page (`/projects/:id`):**
+- Budget summary cards with inline editor
+- Progress bar for budget utilization
+- Monthly cost breakdown bar
+- Full resource table with monthly fractions + totals row
+- Individual resource cost cards with % of project spend
+
+**Funding Page (`/funding`):**
+- Budget vs allocation table for all projects
+- Status: On Track / At Risk / Over Budget
+- Inline budget editor per project
+- Totals row
+
+---
+
+## 4. Docker Compose (All Services)
+
+```bash
+# Full stack
+docker compose up --build
+
+# Production (nginx for frontend)
+docker compose -f docker-compose.prod.yml up --build
+```
+
+---
+
+## Frontend Environment
+
+File: `packages/resourcealloc-web/.env`
+
 ```
 VITE_API_BASE_URL=http://localhost:8080/api
 ```
 
-The Vite dev server also proxies `/api` requests to `localhost:8080` automatically.
-
-### Build for Production
-
-```bash
-npm run build
-# Output in dist/
-```
-
-## 4. Full Docker Compose
-
-To run everything in Docker:
-
-```bash
-# Development
-docker compose up --build
-
-# Production
-docker compose -f docker-compose.prod.yml up --build
-```
-
-## Project Directory Structure
-
-```
-resource-allocation-system/
-├── packages/
-│   ├── resourcealloc-api/                   ← Spring Boot Backend
-│   │   ├── src/main/java/com/resourcealloc/
-│   │   │   ├── ResourceAllocApplication.java
-│   │   │   ├── config/
-│   │   │   │   └── WebConfig.java
-│   │   │   ├── controller/
-│   │   │   │   ├── ProjectController.java
-│   │   │   │   ├── ResourceController.java
-│   │   │   │   ├── HourlyRateController.java
-│   │   │   │   └── AllocationController.java
-│   │   │   ├── dto/
-│   │   │   │   ├── ProjectDTO.java
-│   │   │   │   ├── ResourceDTO.java
-│   │   │   │   ├── HourlyRateDTO.java
-│   │   │   │   ├── AllocationDTO.java
-│   │   │   │   └── CapacityDTO.java
-│   │   │   ├── entity/
-│   │   │   │   ├── Project.java
-│   │   │   │   ├── Resource.java
-│   │   │   │   ├── HourlyRate.java
-│   │   │   │   ├── Allocation.java
-│   │   │   │   └── AllocationMonth.java
-│   │   │   ├── exception/
-│   │   │   │   ├── GlobalExceptionHandler.java
-│   │   │   │   ├── ResourceNotFoundException.java
-│   │   │   │   ├── AllocationExceededException.java
-│   │   │   │   └── DuplicateEntityException.java
-│   │   │   ├── repository/
-│   │   │   │   ├── ProjectRepository.java
-│   │   │   │   ├── ResourceRepository.java
-│   │   │   │   ├── HourlyRateRepository.java
-│   │   │   │   └── AllocationRepository.java
-│   │   │   └── service/
-│   │   │       ├── ProjectService.java
-│   │   │       ├── ResourceService.java
-│   │   │       ├── HourlyRateService.java
-│   │   │       └── AllocationService.java
-│   │   ├── src/main/resources/
-│   │   │   └── application.yml
-│   │   ├── Dockerfile
-│   │   ├── pom.xml
-│   │   └── README.md
-│   │
-│   └── resourcealloc-web/                   ← React Frontend
-│       ├── src/
-│       │   ├── api/
-│       │   │   └── client.ts
-│       │   ├── components/
-│       │   │   ├── common/
-│       │   │   │   ├── Modal.tsx
-│       │   │   │   └── RateModal.tsx
-│       │   │   ├── allocation/
-│       │   │   │   ├── AllocationModal.tsx
-│       │   │   │   ├── AllocationTable.tsx
-│       │   │   │   └── CapacityTable.tsx
-│       │   │   ├── project/
-│       │   │   │   ├── ProjectModal.tsx
-│       │   │   │   └── ProjectTable.tsx
-│       │   │   └── resource/
-│       │   │       ├── ResourceModal.tsx
-│       │   │       └── ResourceTable.tsx
-│       │   ├── hooks/
-│       │   │   └── useApi.ts
-│       │   ├── types/
-│       │   │   └── index.ts
-│       │   ├── utils/
-│       │   │   └── helpers.ts
-│       │   ├── styles/
-│       │   │   └── global.css
-│       │   ├── App.tsx
-│       │   └── main.tsx
-│       ├── index.html
-│       ├── package.json
-│       ├── tsconfig.json
-│       ├── tsconfig.node.json
-│       ├── vite.config.ts
-│       └── .env
-│
-├── db/
-│   └── init/
-│       ├── 01_create_schema.sql
-│       └── 02_seed_data.sql
-│
-├── docker-compose.yml
-├── docker-compose.db.yml
-├── docker-compose.prod.yml
-├── Dockerfile
-├── Dockerfile.prod
-├── .gitignore
-├── .dockerignore
-├── QUICK_START.md
-├── STARTUP_GUIDE.md
-├── TROUBLESHOOTING.md
-├── API_INTEGRATION.md
-└── README.md
-```
+Vite dev server also proxies `/api` to `localhost:8080` via `vite.config.ts`.

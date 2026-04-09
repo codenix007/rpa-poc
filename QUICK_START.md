@@ -1,93 +1,72 @@
-# ⚡ Quick Start
-
-Copy-paste these commands to get running immediately.
+# Quick Start
 
 ## Prerequisites
-- Java 17+
-- Maven 3.6+
-- Node.js 18+
-- Docker (for Oracle DB)
 
-## Step 1: Start Oracle Database
+- Docker 20.10+ and Docker Compose V2+
+- Free account at [container-registry.oracle.com](https://container-registry.oracle.com) (accept Database → Free license)
 
-```bash
-cd resource-allocation-system
-docker compose -f docker-compose.db.yml up -d
-```
-
-Wait ~2 minutes for Oracle to initialize. Check status:
-```bash
-docker logs -f resourcealloc-oracle
-# Wait until you see: "DATABASE IS READY TO USE!"
-```
-
-## Step 2: Create Database User
+## Run Everything (Docker)
 
 ```bash
-docker exec -it resourcealloc-oracle sqlplus sys/oracle123@//localhost:1521/FREEPDB1 as sysdba
-```
+# 1. Login to Oracle registry (one-time)
+docker login container-registry.oracle.com
 
-Run in SQL*Plus:
-```sql
+# 2. Start all services
+docker compose up --build
+# Wait 3-5 minutes for Oracle to initialize
+
+# 3. Initialize database (once Oracle shows healthy in docker ps)
+echo "
 CREATE USER RESOURCE_ALLOC IDENTIFIED BY alloc123;
 GRANT CONNECT, RESOURCE, CREATE VIEW, CREATE SEQUENCE, CREATE TRIGGER, CREATE PROCEDURE TO RESOURCE_ALLOC;
 ALTER USER RESOURCE_ALLOC QUOTA UNLIMITED ON USERS;
 EXIT;
+" | docker exec -i resourcealloc-oracle sqlplus -S sys/oracle123@//localhost:1521/FREEPDB1 as sysdba
+
+docker exec -i resourcealloc-oracle sqlplus -S RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1 @/opt/oracle/scripts/startup/01_create_schema.sql
+
+docker exec -i resourcealloc-oracle sqlplus -S RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1 @/opt/oracle/scripts/startup/02_seed_data.sql
+
+# 4. Restart API to connect to initialized DB
+docker compose restart resourcealloc-api
 ```
 
-Then run the schema and seed scripts:
-```bash
-docker exec -it resourcealloc-oracle sqlplus RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1 @/opt/oracle/scripts/startup/01_create_schema.sql
-docker exec -it resourcealloc-oracle sqlplus RESOURCE_ALLOC/alloc123@//localhost:1521/FREEPDB1 @/opt/oracle/scripts/startup/02_seed_data.sql
-```
+## Access
 
-## Step 3: Start the API
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| API | http://localhost:8080/api |
+| Swagger | http://localhost:8080/swagger-ui.html |
+
+## Run Locally (3 Terminals)
 
 ```bash
+# Terminal 1: Database
+docker compose -f docker-compose.db.yml up -d
+# Wait for "DATABASE IS READY TO USE!" then run step 3 above
+
+# Terminal 2: API (requires Java 17+, Maven 3.6+)
 cd packages/resourcealloc-api
 mvn clean spring-boot:run
-```
 
-API will be at: http://localhost:8080/api  
-Swagger UI: http://localhost:8080/swagger-ui.html
-
-Test it:
-```bash
-curl http://localhost:8080/api/projects
-```
-
-## Step 4: Start the Frontend
-
-```bash
+# Terminal 3: Frontend (requires Node.js 18+)
 cd packages/resourcealloc-web
 npm install
 npm run dev
 ```
 
-Open: **http://localhost:5173**
-
-## All-in-One Docker (Alternative)
+## Verify
 
 ```bash
-docker compose up --build
-# Open: http://localhost:5173
+curl http://localhost:8080/api/projects    # → 4 projects
+curl http://localhost:8080/api/resources   # → 5 resources
+curl http://localhost:8080/api/hourly-rates # → 11 rates
 ```
 
-## Verify Everything Works
+## Stop
 
 ```bash
-# API health
-curl http://localhost:8080/api/projects
-# Should return JSON array of projects
-
-# Frontend
-# Open http://localhost:5173 — you should see the dashboard
-```
-
-## Stop Everything
-
-```bash
-docker compose down
-# Or just the database:
-docker compose -f docker-compose.db.yml down
+docker compose down       # keep data
+docker compose down -v    # full reset
 ```

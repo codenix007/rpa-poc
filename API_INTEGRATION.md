@@ -1,34 +1,42 @@
-# 🔌 API Integration Guide
+# API Integration Guide
 
 ## Overview
 
-The frontend communicates with the Spring Boot backend via REST API calls using Axios. All endpoints return JSON and follow standard HTTP status codes.
+The React frontend communicates with the Spring Boot backend via REST API using Axios. All endpoints return JSON. The frontend uses a white theme with top header navigation and full-page forms (no modals).
 
 **Base URL**: `http://localhost:8080/api`
 
 ---
 
-## Allocation Flow (Core Business Logic)
-
-### Creating an Allocation
+## Allocation Flow
 
 ```
-Manager selects Resource → selects Project → project details auto-populate (read-only)
-    → selects Hourly Rate → enters monthly fractions (0.0–1.0) for each month
-    → cost preview auto-calculates → Submit
+Select Resource → fetch existing allocations for capacity check
+    → Select Project (already-allocated projects shown as disabled)
+    → Project details auto-populate as read-only (SLT, dept, status, dates)
+    → Select Hourly Rate → enter monthly fractions (0.0–1.0)
+    → Inline validation: shows available capacity per month
+    → If any month exceeds 1.0 → red border + warning banner, submit blocked
+    → Cost preview auto-calculates
+    → Submit (only enabled when all validation passes)
 ```
 
-### Backend Validation
+### Frontend Validation (before API call)
 
-When creating/updating an allocation, the backend validates:
+The allocation form performs real-time validation:
 
-1. **Resource exists** and is active
-2. **Project exists**
-3. **Hourly rate exists** and is active
-4. **Each monthly fraction** is between 0.0 and 1.0
-5. **Total allocation per resource per month** does not exceed 1.0 across ALL projects
+1. **Capacity check** — fetches all existing allocations for the selected resource via `GET /allocations?resourceId=X`, computes per-month usage excluding the current allocation (if editing), and shows available capacity below each month input
+2. **Already-allocated projects** — projects that already have an allocation for this resource are disabled in the dropdown with "(already allocated)" label (new allocations only)
+3. **Exceeded months** — if entered value + existing usage > 1.0 for any month, the input border turns red, a warning banner lists all exceeded months with details, and the submit button is disabled
 
-If validation fails, the API returns `400 Bad Request` with a descriptive message.
+### Backend Validation (on API call)
+
+The backend also validates independently:
+
+1. Resource, Project, and HourlyRate must exist
+2. Each monthly fraction must be between 0.0 and 1.0
+3. Total allocation per resource per month must not exceed 1.0 across all projects
+4. Returns `400 Bad Request` with descriptive message on failure
 
 ### Example: Create Allocation
 
@@ -40,8 +48,8 @@ curl -X POST http://localhost:8080/api/allocations \
     "projectId": 1,
     "hourlyRateId": 5,
     "allocationYear": 2026,
-    "monthlyFractions": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
-    "notes": "Half-time on Aurora"
+    "monthlyFractions": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+    "notes": "Half-time Jan–Jun"
   }'
 ```
 
@@ -53,7 +61,7 @@ Response (201 Created):
   "projectId": 1,
   "hourlyRateId": 5,
   "allocationYear": 2026,
-  "monthlyFractions": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+  "monthlyFractions": [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
   "resourceName": "Alex Thompson",
   "resourceRole": "Senior Engineer",
   "projectName": "Project Aurora",
@@ -61,26 +69,8 @@ Response (201 Created):
   "projectDepartment": "Engineering",
   "projectStatus": "ACTIVE",
   "hourlyRateValue": 85.00,
-  "monthlyCosts": [7480.00, 7480.00, ...],
-  "yearlyCost": 89760.00,
-  "notes": "Half-time on Aurora"
-}
-```
-
-### Capacity Check
-
-```bash
-curl http://localhost:8080/api/allocations/capacity/1?year=2026
-```
-
-Response:
-```json
-{
-  "resourceId": 1,
-  "resourceName": "Alex Thompson",
-  "roleTitle": "Senior Engineer",
-  "allocationYear": 2026,
-  "monthlyTotals": [0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50, 0.50]
+  "monthlyCosts": [7480.00, 7480.00, 7480.00, 7480.00, 7480.00, 7480.00, 0, 0, 0, 0, 0, 0],
+  "yearlyCost": 44880.00
 }
 ```
 
@@ -89,17 +79,29 @@ Response:
 ## Cost Calculation
 
 ```
-Monthly Cost = fraction × 22 (working days) × 8 (hours/day) × hourly_rate
+Monthly Cost = fraction × 22 working days × 8 hours/day × hourly_rate
 Yearly Cost  = Sum of all 12 monthly costs
 ```
 
-The backend computes and returns `monthlyCosts[]` and `yearlyCost` in every allocation response.
+The backend computes and returns `monthlyCosts[]` and `yearlyCost` in every allocation response. The frontend also computes these client-side for the live cost preview.
+
+---
+
+## Project Funding (Frontend-only)
+
+Project budgets are stored in `localStorage` (key: `project_budgets`). The funding page and project detail page compute:
+
+```
+Allocated Cost     = sum of yearlyCost for all allocations on the project
+Remaining Balance  = Total Budget - Allocated Cost
+Utilization %      = (Allocated Cost / Total Budget) × 100
+```
+
+Status is derived: Over Budget (remaining < 0), At Risk (util ≥ 80%), On Track.
 
 ---
 
 ## Error Responses
-
-All errors follow this format:
 
 ```json
 {
@@ -111,7 +113,7 @@ All errors follow this format:
 ```
 
 | Status | Meaning |
-|--------|---------|
+|---|---|
 | 400 | Validation failed (fraction out of range, capacity exceeded) |
 | 404 | Entity not found |
 | 409 | Duplicate (project code, email, rate value) |
@@ -121,37 +123,42 @@ All errors follow this format:
 
 ## Frontend API Client
 
-Located at `packages/resourcealloc-web/src/api/client.ts`
+Located at `packages/resourcealloc-web/src/api/index.ts`:
 
 ```typescript
-import { projectApi, resourceApi, hourlyRateApi, allocationApi } from './api/client';
+import { projectApi, resourceApi, rateApi, allocApi } from './api';
 
-// Fetch all
-const projects = await projectApi.getAll();        // GET /api/projects
-const resources = await resourceApi.getAll();      // GET /api/resources
-const rates = await hourlyRateApi.getAll();        // GET /api/hourly-rates
-const allocs = await allocationApi.getAll();       // GET /api/allocations
+// Projects
+await projectApi.list();
+await projectApi.get(1);
+await projectApi.create(data);
+await projectApi.update(1, data);
+await projectApi.remove(1);
 
-// Filtered
-const filtered = await allocationApi.getAll({ resourceId: 1, projectId: 2 });
+// Resources
+await resourceApi.list();
+await resourceApi.create(data);
 
-// CRUD
-await allocationApi.create(newAllocation);
-await allocationApi.update(id, updatedAllocation);
-await allocationApi.delete(id);
+// Rates
+await rateApi.list();
+await rateApi.create({ rateValue: 130, rateLabel: 'Architect' });
 
-// Capacity
-const capacity = await allocationApi.getCapacity(resourceId, 2026);
+// Allocations
+await allocApi.list();                          // all
+await allocApi.list({ resourceId: 1 });         // filtered by resource
+await allocApi.list({ projectId: 2 });          // filtered by project
+await allocApi.create(allocationData);
+await allocApi.update(1, allocationData);
+await allocApi.remove(1);
+await allocApi.capacity(1, 2026);               // resource capacity by year
 ```
 
 ---
 
-## CORS
+## CORS Configuration
 
-The API allows requests from these origins:
+Allowed origins (configured in `WebConfig.java`):
 - `http://localhost:5173`
 - `http://localhost:5174`
 - `http://localhost:5176`
 - `http://localhost:3000`
-
-Configured in `WebConfig.java`.
