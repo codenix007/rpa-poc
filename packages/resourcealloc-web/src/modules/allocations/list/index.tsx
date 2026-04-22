@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { allocApi, projectApi, resourceApi } from '../../../api';
 import type { AllocationDTO, ProjectDTO, ResourceDTO } from '../../../types';
 import { MONTHS } from '../../../types';
-import { fmt, capClr } from '../../../utils';
+import { fmt, fmtShort, capClr } from '../../../utils';
 import PageHeader from '../../../components/PageHeader';
 
 const AllocationsListPage: React.FC = () => {
@@ -48,26 +48,54 @@ const AllocationsListPage: React.FC = () => {
           <thead><tr>
             <th>Resource</th><th>Project</th><th>SLT</th><th>Rate</th>
             {MONTHS.map(m=><th key={m} className="text-center mw-48">{m}</th>)}
-            <th className="text-right">Yearly</th><th className="text-center">Actions</th>
+            <th className="text-right">Monthly Avg</th>
+            <th className="text-right">Yearly Cost</th>
+            <th className="text-center">Actions</th>
           </tr></thead>
           <tbody>
-            {filtered.length===0?<tr><td colSpan={18} className="empty-state">No allocations</td></tr>:
-            filtered.map(a=>(
-              <tr key={a.id}>
-                <td><div className="fw-600">{a.resourceName}</div><div className="fs-11 text-muted">{a.resourceRole}</div></td>
-                <td><span className="text-accent link" onClick={()=>nav(`/projects/${a.projectId}`)}>{a.projectName}</span></td>
-                <td className="text-secondary">{a.sltName}</td>
-                <td className="font-mono text-success">${a.hourlyRateValue}</td>
-                {(a.monthlyFractions||[]).map((v,i)=>(
-                  <td key={i} className="text-center font-mono fs-12" style={{color:v===0?'var(--border-light)':capClr(v)}}>{v>0?v.toFixed(2):'—'}</td>
-                ))}
-                <td className="text-right font-mono fw-600">{fmt(a.yearlyCost||0)}</td>
-                <td className="text-center">
-                  <button className="act edit" onClick={()=>nav(`/allocations/${a.id}/edit`)}>✎</button>
-                  <button className="act del" onClick={()=>a.id&&del(a.id)}>✕</button>
-                </td>
-              </tr>
-            ))}
+            {filtered.length===0?<tr><td colSpan={20} className="empty-state">No allocations</td></tr>:
+            filtered.map(a => {
+              const costs = a.monthlyCosts || Array(12).fill(0);
+              const activeMonths = (a.monthlyFractions||[]).filter(f => f > 0).length || 1;
+              const monthlyAvg = (a.yearlyCost || 0) / activeMonths;
+
+              return (
+                <React.Fragment key={a.id}>
+                  {/* Row 1: Allocation fractions */}
+                  <tr className="alloc-row-top">
+                    <td rowSpan={2}>
+                      <div className="fw-600">{a.resourceName}</div>
+                      <div className="fs-11 text-muted">{a.resourceRole}</div>
+                    </td>
+                    <td rowSpan={2}>
+                      <span className="text-accent link" onClick={()=>nav(`/projects/${a.projectId}`)}>{a.projectName}</span>
+                    </td>
+                    <td rowSpan={2} className="text-secondary">{a.sltName}</td>
+                    <td rowSpan={2} className="font-mono text-success">${a.hourlyRateValue}/hr</td>
+                    {(a.monthlyFractions||[]).map((v,i)=>(
+                      <td key={i} className="text-center font-mono fs-12" style={{color:v===0?'var(--brd)':capClr(v)}}>
+                        {v>0?v.toFixed(2):'—'}
+                      </td>
+                    ))}
+                    <td rowSpan={2} className="text-right font-mono text-secondary">{fmt(monthlyAvg)}</td>
+                    <td rowSpan={2} className="text-right font-mono fw-600">{fmt(a.yearlyCost||0)}</td>
+                    <td rowSpan={2} className="text-center">
+                      <button className="act edit" onClick={()=>nav(`/allocations/${a.id}/edit`)}>✎</button>
+                      <button className="act del" onClick={()=>a.id&&del(a.id)}>✕</button>
+                    </td>
+                  </tr>
+                  {/* Row 2: Monthly costs */}
+                  <tr className="alloc-row-cost">
+                    {costs.map((c: number, i: number)=>(
+                      <td key={i} className="text-center font-mono fs-11"
+                        style={{color: c > 0 ? 'var(--acc2)' : 'var(--brd)', paddingTop: 0, paddingBottom: 10}}>
+                        {c > 0 ? fmtShort(c) : ''}
+                      </td>
+                    ))}
+                  </tr>
+                </React.Fragment>
+              );
+            })}
           </tbody>
         </table></div>
       </div>

@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { projectApi, allocApi } from '../../../api';
 import type { ProjectDTO, AllocationDTO } from '../../../types';
 import { MONTHS } from '../../../types';
-import { fmt, fmtShort, budgetClr, capClr } from '../../../utils';
+import { fmt, fmtShort, budgetClr, capClr, budgetStore } from '../../../utils';
 import PageHeader from '../../../components/PageHeader';
 import StatCard from '../../../components/StatCard';
 import StatusBadge from '../../../components/StatusBadge';
@@ -11,10 +11,6 @@ import ProgressBar from '../../../components/ProgressBar';
 import DataTable, { type Column } from '../../../components/DataTable';
 import { ReadonlyField } from '../../../components/FormField';
 import { Grid2, Grid3, Grid4 } from '../../../components/GridLayout';
-
-const BUDGET_KEY = 'project_budgets';
-const loadBudgets = (): Record<number, number> => { try { return JSON.parse(localStorage.getItem(BUDGET_KEY) || '{}'); } catch { return {}; } };
-const saveBudgets = (b: Record<number, number>) => localStorage.setItem(BUDGET_KEY, JSON.stringify(b));
 
 const resourceCols: Column<AllocationDTO>[] = [
   { key: 'name', header: 'Resource', render: a => <><div className="fw-600">{a.resourceName}</div><div className="fs-11 text-muted">{a.resourceRole}</div></> },
@@ -35,7 +31,7 @@ const ProjectDetailPage: React.FC = () => {
   const [project, setProject] = useState<ProjectDTO | null>(null);
   const [allocs, setAllocs] = useState<AllocationDTO[]>([]);
   const [loading, setLoading] = useState(true);
-  const [budgets, setBudgets] = useState(loadBudgets());
+  const [budgets, setBudgets] = useState(budgetStore.load());
   const [editBudget, setEditBudget] = useState(false);
   const [budgetVal, setBudgetVal] = useState('');
 
@@ -62,7 +58,7 @@ const ProjectDetailPage: React.FC = () => {
   const saveBudget = () => {
     const v = parseFloat(budgetVal) || 0;
     const next = { ...budgets, [+(id || 0)]: v };
-    setBudgets(next); saveBudgets(next); setEditBudget(false);
+    setBudgets(next); budgetStore.save(next); setEditBudget(false);
   };
 
   if (loading) return <div className="loading">Loading...</div>;

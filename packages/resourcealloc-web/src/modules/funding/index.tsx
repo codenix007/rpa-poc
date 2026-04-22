@@ -2,20 +2,16 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { projectApi, allocApi } from '../../api';
 import type { ProjectDTO, AllocationDTO, ProjectFunding } from '../../types';
-import { fmt, budgetClr } from '../../utils';
+import { fmt, budgetClr, budgetStore } from '../../utils';
 import PageHeader from '../../components/PageHeader';
 import StatCard from '../../components/StatCard';
 import ProgressBar from '../../components/ProgressBar';
-
-const BKEY = 'project_budgets';
-const loadB = (): Record<number,number> => { try { return JSON.parse(localStorage.getItem(BKEY)||'{}'); } catch { return {}; } };
-const saveB = (b: Record<number,number>) => localStorage.setItem(BKEY, JSON.stringify(b));
 
 const FundingPage: React.FC = () => {
   const nav = useNavigate();
   const [projects, setProjects] = useState<ProjectDTO[]>([]);
   const [allocs, setAllocs] = useState<AllocationDTO[]>([]);
-  const [budgets, setBudgets] = useState(loadB());
+  const [budgets, setBudgets] = useState(budgetStore.load());
   const [editId, setEditId] = useState<number|null>(null);
   const [editVal, setEditVal] = useState('');
   const [loading, setLoading] = useState(true);
@@ -42,7 +38,7 @@ const FundingPage: React.FC = () => {
   }), [fundings]);
 
   const startEdit = (id:number) => { setEditId(id); setEditVal(String(budgets[id]||0)); };
-  const saveEdit = (id:number) => { const n={...budgets,[id]:parseFloat(editVal)||0}; setBudgets(n); saveB(n); setEditId(null); };
+  const saveEdit = (id:number) => { const n={...budgets,[id]:parseFloat(editVal)||0}; setBudgets(n); budgetStore.save(n); setEditId(null); };
 
   if (loading) return <div className="loading">Loading...</div>;
 

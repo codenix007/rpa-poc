@@ -64,6 +64,12 @@ body{font-family:var(--ff);background:var(--bg);color:var(--t1);-webkit-font-smo
 .clickable-row{cursor:pointer}.clickable-row:hover{background:rgba(99,102,241,.06)!important}
 .mw-48{min-width:48px}
 
+/* ALLOCATION TWO-ROW LAYOUT */
+.alloc-row-top td{border-bottom:none;padding-bottom:2px}
+.alloc-row-cost td{border-bottom:1px solid var(--bg3);padding-top:0}
+.alloc-row-top:hover td,.alloc-row-cost:hover td{background:rgba(99,102,241,.02)}
+.alloc-row-top:hover+.alloc-row-cost td{background:rgba(99,102,241,.02)}
+
 /* LAYOUT */
 .content{padding:20px 32px}
 .stats-row{display:flex;gap:16px;padding:20px 32px}
@@ -104,12 +110,34 @@ body{font-family:var(--ff);background:var(--bg);color:var(--t1);-webkit-font-smo
 .monthly-cost-bar{display:flex;gap:4px;justify-content:space-between;background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--rl);padding:16px;margin-bottom:24px}
 .mcb-cell{text-align:center;flex:1}
 
-/* RESOURCE COST CARDS */
+/* RESOURCE COST CARDS (project detail) */
 .resource-cost-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
 .res-cost-card{background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--rl);padding:16px;cursor:pointer;transition:.2s}
 .res-cost-card:hover{border-color:var(--brd)}
 .res-cost-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px}
 .res-cost-months{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:10px}
+
+/* RESOURCE LIST (expandable cards) */
+.res-list{display:flex;flex-direction:column;gap:12px}
+.res-card{background:var(--bg2);border:1px solid var(--bg3);border-radius:var(--rl);overflow:hidden;transition:border-color .15s}
+.res-card:hover{border-color:var(--brd)}
+.res-card-header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;cursor:pointer;transition:background .15s}
+.res-card-header:hover{background:rgba(99,102,241,.02)}
+.res-card-info{flex:1;min-width:0}
+.res-card-name{font-size:15px;font-weight:600;margin-bottom:2px}
+.res-card-meta{font-size:12px;color:var(--t3)}
+.res-card-stats{display:flex;align-items:center;gap:24px}
+.res-stat{text-align:right}
+.res-stat-label{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}
+.res-stat-value{font-size:14px}
+.res-card-actions{display:flex;gap:2px}
+.res-card-expand{color:var(--t3);font-size:11px;margin-left:8px;transition:color .15s}
+.res-card-detail{border-top:1px solid var(--bg3);padding:16px 20px;background:var(--bg)}
+.res-detail-section{margin-bottom:20px}
+.res-detail-section:last-child{margin-bottom:0}
+.res-detail-title{font-size:12px;font-weight:600;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px}
+.res-month-row{display:grid;grid-template-columns:repeat(12,1fr);gap:6px}
+.res-month-cell{text-align:center}
 
 /* UTILITY */
 .text-center{text-align:center}.text-right{text-align:right}
@@ -132,3 +160,10 @@ body{font-family:var(--ff);background:var(--bg);color:var(--t1);-webkit-font-smo
 .month-warn-hint{font-size:12px;color:var(--t3);margin-top:8px}
 .field-hint{font-size:11px;color:var(--t3);margin-top:5px;font-style:italic}
 .form-select option:disabled{color:var(--t3);background:var(--bg3)}
+
+/* BUDGET PREVIEW (project form) */
+.budget-preview{display:flex;flex-direction:column;justify-content:flex-end}
+.budget-preview-value{padding:10px 14px;background:var(--bg3);border-radius:var(--r);min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.budget-preview-amount{font-family:var(--fm);font-size:18px;font-weight:700;color:var(--acc2)}
+.budget-preview-monthly{font-family:var(--fm);font-size:12px;color:var(--t3);margin-top:2px}
+.budget-preview-none{font-size:13px;color:var(--t3);font-style:italic}

@@ -18,3 +18,24 @@ export const capClr = (f:number) => f>1.001?'#dc2626':f>=0.8?'#d97706':f>0?'#4f4
 export const budgetClr = (p:number) => p>100?'#dc2626':p>=80?'#d97706':p>=50?'#4f46e5':'#059669';
 
 export const clamp = (v:number,lo:number,hi:number) => Math.min(hi,Math.max(lo,v));
+
+// ==================== Budget Storage (shared) ====================
+const BUDGET_KEY = 'project_budgets';
+
+export const budgetStore = {
+  load: (): Record<number, number> => {
+    try { return JSON.parse(localStorage.getItem(BUDGET_KEY) || '{}'); } catch { return {}; }
+  },
+  save: (budgets: Record<number, number>) => {
+    localStorage.setItem(BUDGET_KEY, JSON.stringify(budgets));
+  },
+  get: (projectId: number): number => {
+    const all = budgetStore.load();
+    return all[projectId] || 0;
+  },
+  set: (projectId: number, amount: number) => {
+    const all = budgetStore.load();
+    all[projectId] = amount;
+    budgetStore.save(all);
+  },
+};

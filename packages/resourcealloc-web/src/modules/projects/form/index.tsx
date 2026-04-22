@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { projectApi, errMsg } from '../../../api';
 import { PROJECT_STATUSES } from '../../../types';
 import type { ProjectDTO } from '../../../types';
+import { fmt, budgetStore } from '../../../utils';
 import PageHeader from '../../../components/PageHeader';
 import { FormField } from '../../../components/FormField';
 import FormActions from '../../../components/FormActions';
@@ -16,12 +17,19 @@ const ProjectFormPage: React.FC = () => {
   const { id } = useParams<{id:string}>();
   const isEdit = Boolean(id);
   const [form, setForm] = useState<ProjectDTO>(empty);
+  const [budget, setBudget] = useState<string>('');
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string|null>(null);
 
   useEffect(() => {
-    if (isEdit && id) projectApi.get(+id).then(r => setForm(r.data)).finally(() => setLoading(false));
+    if (isEdit && id) {
+      projectApi.get(+id).then(r => {
+        setForm(r.data);
+        const savedBudget = budgetStore.get(+id);
+        setBudget(savedBudget > 0 ? String(savedBudget) : '');
+      }).finally(() => setLoading(false));
+    }
   }, [id, isEdit]);
 
   const set = (k: keyof ProjectDTO, v: string) => setForm(p => ({ ...p, [k]: v }));
@@ -29,11 +37,31 @@ const ProjectFormPage: React.FC = () => {
 
   const submit = async () => {
     if (!valid) return; setSaving(true); setError(null);
-    try { isEdit && id ? await projectApi.update(+id, form) : await projectApi.create(form); nav('/projects'); }
+    try {
+      let savedProject: ProjectDTO;
+      if (isEdit && id) {
+        savedProject = (await projectApi.update(+id, form)).data;
+      } else {
+        savedProject = (await projectApi.create(form)).data;
+      }
+      // Save budget to localStorage
+      const budgetValue = parseFloat(budget) || 0;
+      if (savedProject.id && budgetValue > 0) {
+        budgetStore.set(savedProject.id, budgetValue);
+      } else if (savedProject.id && budgetValue === 0) {
+        // Clear budget if set to 0
+        const all = budgetStore.load();
+        delete all[savedProject.id];
+        budgetStore.save(all);
+      }
+      nav('/projects');
+    }
     catch (e) { setError(errMsg(e)); } finally { setSaving(false); }
   };
 
   if (loading) return <div className="loading">Loading...</div>;
+
+  const budgetNum = parseFloat(budget) || 0;
 
   return (
     <div>
@@ -61,6 +89,29 @@ const ProjectFormPage: React.FC = () => {
             <FormField label="Start Date"><input className="form-input" type="date" value={form.startDate || ''} onChange={e => set('startDate', e.target.value)} /></FormField>
             <FormField label="End Date"><input className="form-input" type="date" value={form.endDate || ''} onChange={e => set('endDate', e.target.value)} /></FormField>
           </Grid2>
+
+          <div className="sec-title-bar">Budget</div>
+          <Grid2>
+            <FormField label="Yearly Budget Allocation ($)">
+              <input className="form-input" type="number" min="0" step="1000"
+                value={budget} onChange={e => setBudget(e.target.value)}
+                placeholder="e.g. 500000" />
+            </FormField>
+            <div className="budget-preview">
+              <div className="ff-label">Preview</div>
+              <div className="budget-preview-value">
+                {budgetNum > 0 ? (
+                  <>
+                    <div className="budget-preview-amount">{fmt(budgetNum)}</div>
+                    <div className="budget-preview-monthly">{fmt(budgetNum / 12)} / month</div>
+                  </>
+                ) : (
+                  <div className="budget-preview-none">No budget set</div>
+                )}
+              </div>
+            </div>
+          </Grid2>
+
           <FormField label="Description"><input className="form-input" value={form.description || ''} onChange={e => set('description', e.target.value)} placeholder="Brief description" /></FormField>
           <FormActions onCancel={() => nav('/projects')} onSubmit={submit} label={isEdit ? 'Update' : 'Create Project'} disabled={!valid} saving={saving} />
         </div>
